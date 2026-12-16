@@ -1,0 +1,2 @@
+# SpaceEstate original assets
+The demonstration geometry implemented in source, concept render images, equirectangular interior visualization and reusable sample interior GLB were generated for this project. They are fictional design concepts; they do not represent actual marketed properties. No third-party real estate models, proprietary platform source, brand marks or copied interface designs are included. Third-party dependencies have their own licenses.
