@@ -1,0 +1,64 @@
+import React,{Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {Canvas,useThree} from '@react-three/fiber';
+import {OrbitControls,useTexture,Line} from '@react-three/drei';
+import * as THREE from 'three';
+import {ArrowLeft,ArrowUpRight,Box,Camera,Compass,MapPin,Maximize,RotateCcw,Ruler,Layers,Play,Info,Image as ImageIcon,Mountain,Check} from 'lucide-react';
+import data from './kadiri-terrain.json';
+
+const width=data.widthM, depth=data.depthM, base=data.heightMin;
+const cropUrl=data.image, tileUrls=data.textureTiles.map(t=>t.path);
+const satLink='https://www.openstreetmap.org/?mlat='+data.center[0]+'&mlon='+data.center[1]+'#map=17/'+data.center[0]+'/'+data.center[1];
+const credit='PRASANNA / Gudala Laxmi Prasanna, OpenAerialMap · CC BY 4.0';
+const demCredit='Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.';
+const demDisclaimer='The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.';
+const names={en:{terrain:'Real terrain',title:'Explore real land in 3D',subtitle:'Kadiri / Oravoy, Andhra Pradesh',button:'Explore actual terrain',intro:'Real drone imagery and elevation data of agricultural land in the former Anantapur district.'},te:{terrain:'వాస్తవ భూభాగం',title:'వాస్తవ భూమిని 3Dలో చూడండి',subtitle:'కదిరి / ఒరవాయి, ఆంధ్రప్రదేశ్',button:'వాస్తవ భూభాగాన్ని చూడండి',intro:'పూర్వ అనంతపురం జిల్లాలో వ్యవసాయ భూమి యొక్క నిజమైన డ్రోన్ చిత్రాలు మరియు ఎత్తు సమాచారం.'},hi:{terrain:'वास्तविक भूभाग',title:'वास्तविक भूमि को 3D में देखें',subtitle:'कदिरी / ओरवॉय, आंध्र प्रदेश',button:'वास्तविक भूभाग देखें',intro:'पूर्व अनंतपुर जिले की कृषि भूमि के वास्तविक ड्रोन चित्र और ऊंचाई के आंकड़े।'}};
+function height(u,v){const N=data.gridSize-1,x=THREE.MathUtils.clamp(u,0,1)*N,y=THREE.MathUtils.clamp(v,0,1)*N;const a=Math.floor(x),b=Math.floor(y),c=Math.min(N,a+1),d=Math.min(N,b+1);const t=x-a,s=y-b;return THREE.MathUtils.lerp(THREE.MathUtils.lerp(data.heights[b][a],data.heights[b][c],t),THREE.MathUtils.lerp(data.heights[d][a],data.heights[d][c],t),s)-base;}
+function surface(exaggeration){
+ const g=new THREE.PlaneGeometry(width,depth,63,63);g.rotateX(-Math.PI/2);const p=g.attributes.position, uv=g.attributes.uv;
+ for(let i=0;i<p.count;i++)p.setY(i,height(uv.getX(i),1-uv.getY(i))*exaggeration);
+ p.needsUpdate=true;g.computeVertexNormals();return g;
+}
+function skirt(exaggeration){
+ const pts=[];const step=63;
+ for(let i=0;i<step;i++){const a=i/step,b=(i+1)/step;for(const [u,v,U,V] of [[a,0,b,0],[1,a,1,b],[b,1,a,1],[0,b,0,a]]){const x=(u-.5)*width,z=(v-.5)*depth,X=(U-.5)*width,Z=(V-.5)*depth,y=height(u,v)*exaggeration,Y=height(U,V)*exaggeration;pts.push(x,y,z,X,Y,Z,X,-5,Z,x,y,z,X,-5,Z,x,-5,z);}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.computeVertexNormals();return g;
+}
+function TerrainMesh({relief,onPick,measuring}){
+ const tiles=useTexture(tileUrls);
+ const texture=useMemo(()=>{const canvas=document.createElement('canvas');canvas.width=data.textureWidth;canvas.height=data.textureHeight;const ctx=canvas.getContext('2d');data.textureTiles.forEach((tile,i)=>ctx.drawImage(tiles[i].image,tile.x,tile.y,tile.w,tile.h));const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.needsUpdate=true;return tex},[tiles]);
+ useEffect(()=>()=>texture.dispose(),[texture]);
+ const geom=useMemo(()=>surface(relief),[relief]),sides=useMemo(()=>skirt(relief),[relief]);
+ useEffect(()=>()=>{geom.dispose();sides.dispose()},[geom,sides]);
+ return <group><mesh geometry={geom} onClick={e=>{if(measuring){e.stopPropagation();onPick([e.point.x,e.point.y+.16,e.point.z]);}}}><meshBasicMaterial map={texture} toneMapped={false}/></mesh><mesh geometry={sides}><meshStandardMaterial color="#806b46" roughness={1} side={THREE.DoubleSide}/></mesh><mesh position={[0,-5.02,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[width,depth]}/><meshStandardMaterial color="#695c43" roughness={1}/></mesh></group>;
+}
+function ViewControls({view,stamp,measuring}){
+ const {camera,size}=useThree(),controls=useRef();
+ const fit=Math.max(1,1.18/(size.width/Math.max(1,size.height)));
+ useEffect(()=>{if(view==='top')camera.position.set(0,285*fit,.01);else if(view==='low')camera.position.set(132*fit,38*fit,165*fit);else camera.position.set(158*fit,142*fit,175*fit);camera.lookAt(0,3,0);if(controls.current){controls.current.target.set(0,3,0);controls.current.update()}},[view,stamp,camera,fit]);
+ return <OrbitControls ref={controls} target={[0,3,0]} enableDamping dampingFactor={.075} minDistance={17} maxDistance={800} maxPolarAngle={Math.PI/2-.035} minPolarAngle={.002} enableRotate={view!=='top'} autoRotate={view==='fly'&&!measuring} autoRotateSpeed={.58} enablePan/>;
+}
+class TerrainBoundary extends React.Component {state={error:false};static getDerivedStateFromError(){return{error:true}}render(){return this.state.error?<div className="terrain-fallback"><img src={cropUrl} alt="Original drone photograph of Kadiri fields"/><p>3D rendering is unavailable on this device. The original aerial photograph is shown instead.</p></div>:this.props.children;}}
+function TerrainCanvas({view,relief,stamp,measuring,points,onPick}){
+ 
+ return <TerrainBoundary><Canvas dpr={[1,1.6]} camera={{position:[158,142,175],near:.1,far:1200,fov:45}} gl={{antialias:true,alpha:false}}><color attach="background" args={['#dce3d9']}/><ambientLight intensity={1.6}/><directionalLight position={[-60,150,50]} intensity={2.3}/><Suspense fallback={null}><TerrainMesh relief={relief} measuring={measuring} onPick={onPick}/>{points.map((p,i)=><mesh key={i} position={p}><sphereGeometry args={[.85,16,12]}/><meshBasicMaterial color="#f6c15f" depthTest={false}/></mesh>)}{points.length===2&&<Line points={points} color="#ffe09c" lineWidth={3} depthTest={false}/>}</Suspense><ViewControls view={view} stamp={stamp} measuring={measuring}/></Canvas></TerrainBoundary>;
+}
+export function TerrainPreview({onOpen,lang='en'}){
+ const copy=names[lang]||names.en;
+ return <section className="wrap terrain-preview" aria-label="Real aerial terrain demonstration"><div className="terrain-preview-image"><img src={cropUrl} alt="Real drone orthophoto of fields, tracks and rocky outcrops in the Kadiri area" loading="lazy"/><span className="terrain-preview-tag"><span/> Actual drone imagery</span><span className="terrain-image-credit">{credit}</span></div><div className="terrain-preview-copy"><div className="terrain-kicker"><MapPin size={15}/> {copy.subtitle}</div><h2>{copy.title}</h2><p>{copy.intro} View the photographed landscape on its real elevation surface. This is a geographic reference, not a property for sale.</p><div className="terrain-mini-stats"><span><strong>6.4 cm</strong><small>Source image resolution</small></span><span><strong>30 m</strong><small>Elevation data spacing</small></span><span><strong>2023</strong><small>Drone capture</small></span></div><button className="btn primary" onClick={onOpen}><Box size={19}/> {copy.button} <ArrowUpRight size={17}/></button></div></section>;
+}
+export default function TerrainStudy({onBack,lang='en'}){
+ const copy=names[lang]||names.en;
+ const [view,setView]=useState('orbit'),[stamp,setStamp]=useState(0),[relief,setRelief]=useState(1),[measure,setMeasure]=useState(false),[points,setPoints]=useState([]),[photo,setPhoto]=useState(false);
+ const frame=useRef(null);
+ const changeView=v=>{setPhoto(false);setView(v);setStamp(x=>x+1)};
+ const onPick=p=>setPoints(old=>old.length===2?[p]:[...old,p]);
+ const distance=points.length===2?Math.hypot(points[0][0]-points[1][0],points[0][2]-points[1][2]):null;
+ const reset=()=>{setPhoto(false);setView('orbit');setStamp(x=>x+1);setPoints([]);setMeasure(false);setRelief(1);};
+ const fullscreen=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await frame.current.requestFullscreen()}catch{}};
+ return <main className="wrap terrain-page"><button className="back-link" onClick={onBack}><ArrowLeft size={18}/> {lang==='te'?'వెనుకకు':lang==='hi'?'वापस':'Back to SpaceEstate'}</button><div className="terrain-heading"><div><div className="terrain-kicker"><MapPin size={16}/> {copy.subtitle}</div><h1>{copy.title}</h1><p>Near Kadiri, in the former Anantapur district (now Sri Sathya Sai district). Captured 11 January 2023.</p></div><a className="btn outline" href={satLink} target="_blank" rel="noreferrer"><MapPin size={17}/> View location <ArrowUpRight size={16}/></a></div>
+ <div className="terrain-workspace"><section className="terrain-stage" ref={frame}><div className="terrain-tools"><div className="terrain-tools-left">{[['orbit','Orbit',RotateCcw],['top','Aerial',Compass],['low','Low angle',Mountain],['fly','Fly around',Play]].map(([v,label,Icon])=><button key={v} className={!photo&&view===v?'active':''} onClick={()=>changeView(v)} title={label}><Icon size={17}/><span>{label}</span></button>)}<button className={photo?'active':''} onClick={()=>setPhoto(true)} title="Original aerial photo"><ImageIcon size={17}/><span>Photo</span></button></div><button onClick={fullscreen} title="Fullscreen" aria-label="Fullscreen"><Maximize size={18}/></button></div>
+ <div className={'terrain-canvas '+(measure&&!photo?'measuring':'')} data-view={photo?'photo':view}>{photo?<div className="terrain-original"><img src={cropUrl} alt="Real drone orthomosaic cropped from the Kadiri Grid 1 6 survey"/></div>:<TerrainCanvas view={view} relief={relief} stamp={stamp} measuring={measure} points={points} onPick={onPick}/>}<div className="terrain-status"><span/><b>{photo?'Original orthophoto':'Drone imagery on 3D terrain'}</b></div><div className="terrain-north"><Compass size={22}/><span>North on aerial view</span></div><div className="terrain-overlay-credit">{credit}</div></div>
+ <div className="terrain-bottom"><div>{measure&&!photo?(points.length===0?'Click the land to start a measurement.':points.length===1?'Click a second point.':'Approximate horizontal distance: '+distance.toFixed(1)+' m'):photo?'Original top-down imagery · cropped and compressed':'Drag to rotate · scroll/pinch to zoom · right drag to pan'}</div><div className="terrain-bottom-actions"><button className={measure?'active':''} disabled={photo} onClick={()=>{setMeasure(x=>!x);setPoints([])}}><Ruler size={17}/> Measure</button><button onClick={reset}><RotateCcw size={16}/> Reset</button></div></div></section>
+ <aside className="terrain-side"><div className="terrain-side-card"><span className="terrain-pill"><span/> Real aerial reference</span><h3>Land study</h3><p className="terrain-location"><MapPin size={16}/> {data.center[0].toFixed(6)}° N, {data.center[1].toFixed(6)}° E</p><div className="terrain-details"><div><span>Image coverage</span><strong>{Math.round(width)} × {Math.round(depth)} m</strong></div><div><span>Elevation range</span><strong>{data.heightMin.toFixed(1)}–{data.heightMax.toFixed(1)} m</strong></div><div><span>Photo source</span><strong>DJI Mini 2 survey</strong></div><div><span>Elevation grid</span><strong>Copernicus GLO-30</strong></div></div><div className="terrain-relief"><label htmlFor="terrain-relief">Vertical relief <b>{relief.toFixed(1)}×</b></label><input id="terrain-relief" type="range" min=".5" max="3" step=".5" value={relief} disabled={photo} onChange={e=>{setRelief(+e.target.value);setPoints([])}}/><div><span>0.5×</span><span>3×</span></div><small>1× uses the source elevation scale; larger values exaggerate terrain.</small></div></div><div className="terrain-side-card"><h3><Info size={19}/> What is real?</h3><ul className="terrain-facts"><li><Check size={16}/> Photographed soil, fields, tracks and vegetation</li><li><Check size={16}/> Elevation from open 30 m data</li><li><Info size={16}/> No 3D scan of trees, buildings or individual objects</li><li><Info size={16}/> Not a sale listing, surveyed boundary or current land status</li></ul></div></aside></div>
+ <section className="terrain-sources"><h2>Imagery and elevation sources</h2><p><strong>Aerial photography:</strong> <a href={data.imageSource} target="_blank" rel="noreferrer">Kadiri_Grid_1_6</a>, 11 January 2023, {credit}. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">Licence</a>. Cropped, reprojected and compressed for this viewer.</p><p><strong>Elevation:</strong> <a href={data.elevationSource} target="_blank" rel="noreferrer">Copernicus DEM GLO-30</a>. {demCredit} {demDisclaimer} Resampled for visualization, not a land survey.</p><p>Neither the data providers nor the imagery contributor endorse this project. The image is historical, not a live feed. SpaceEstate does not assert ownership, legal boundaries, availability or permission to develop this land.</p></section></main>;
+}

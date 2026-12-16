@@ -77,3 +77,9 @@ The REST integration test creates isolated temporary storage and tests registrat
 ## Original assets
 
 The concept geometry, cover renderings and panorama were made for SpaceEstate with generated Three.js geometry and Blender source scripts. GLB sample import is included. Three.js and other dependencies are separately licensed under their respective open-source terms.
+
+## Real aerial terrain reference
+
+Open **Real terrain** in the header, or visit `/#kadiri-terrain` directly. This separate reference viewer uses original drone imagery of fields near Kadiri/Oravoy (former Anantapur district, now Sri Sathya Sai district), captured on 11 January 2023, and Copernicus GLO-30 elevation data. It provides orbit, aerial, low-angle, fly-around, original-photo, approximate horizontal-distance and relief controls. The displayed crop represents about 194 × 166 metres of landscape; it does not represent a legal property boundary or a real listing. See LICENSE-ASSETS.md and the viewer's source notice for imagery and elevation licences. Elevation is resampled from a 30 m digital surface model; trees and structures are visible in the orthophoto, not individually reconstructed.
+
+Run `node scripts/terrain-test.mjs` with a local server on port 8091, or set TEST_BASE_URL to the intended deployment URL.
